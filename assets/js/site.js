@@ -1,0 +1,217 @@
+/* Anton Lecock – portfolio v2. No dependencies, no build step.
+   Loaded as a blocking script in <head>: the js class is set at once, everything that
+   touches the body waits for DOMContentLoaded. Motion follows the design export. */
+(() => {
+  document.documentElement.classList.add('js');
+
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* Work rows ------------------------------------------------------------ */
+
+  const EASE = 'cubic-bezier(.2,.7,.2,1)';
+  const SWAP = 'cubic-bezier(.65,0,.35,1)';
+  const SIZES_OPEN = '(min-width: 701px) 38vw, 100vw';
+  const SIZES_CLOSED = '120px';
+
+  let open = null;          // key of the row that is logically open
+  const jobs = {};          // running open/close sequence per key
+  const hits = new Map();   // button -> animation that currently owns its --hit inset
+
+  function rowEl(k) {
+    const el = k ? document.getElementById('i-' + k) : null;
+    return el && el.matches('li.row') ? el : null;
+  }
+  const buttonOf = el => el.querySelector('.cl button');
+
+  // Layout: null (closed), 'exp' (expanded box, closed cells) or 'exp open'.
+  // Only the exp and open classes are touched; other classes on the row are kept.
+  function applyLay(el, cls) {
+    el.classList.toggle('exp', !!cls);
+    el.classList.toggle('open', cls === 'exp open');
+  }
+  function setLay(k, cls) {
+    const el = rowEl(k);
+    if (!el) return;
+    applyLay(el, cls);
+    if (!cls && open !== k) setSizes(el, SIZES_CLOSED);
+  }
+  function setSizes(el, sizes) {
+    const s = el.querySelector('.th source');
+    if (s) s.setAttribute('sizes', sizes);
+  }
+  // Run fn with the row temporarily in layout cls, then restore its classes.
+  function withLay(el, cls, fn) {
+    const exp = el.classList.contains('exp'), op = el.classList.contains('open');
+    applyLay(el, cls);
+    const v = fn();
+    el.classList.toggle('exp', exp);
+    el.classList.toggle('open', op);
+    return v;
+  }
+  const measure = (el, cls) => withLay(el, cls, () => el.getBoundingClientRect().height);
+
+  function finishRow(k) {
+    const job = jobs[k];
+    if (!job) return;
+    job.timers.forEach(clearTimeout);
+    job.anims.forEach(a => { try { a.cancel(); } catch (err) {} });
+    delete jobs[k];
+    setLay(k, job.end);
+  }
+
+  function blurAnim(els, dir, dur, stagger, job) {
+    const out = dir === 'out';
+    const kf = out
+      ? [{ opacity: 1, filter: 'blur(0px)' }, { opacity: 0, filter: 'blur(14px)' }]
+      : [{ opacity: 0, filter: 'blur(14px)' }, { opacity: 1, filter: 'blur(0px)' }];
+    return els.map((c, n) => {
+      const a = c.animate(kf, { duration: dur, delay: n * stagger, easing: EASE, fill: out ? 'forwards' : 'backwards' });
+      job.anims.push(a);
+      return a;
+    });
+  }
+
+  // A transform on h3.cl makes it the containing block of the button's ::after, which would
+  // shrink the row-wide hit area to the client name. While animation a runs, the --hit
+  // custom property stretches ::after back over the row, measured from the h3's resting box.
+  function coverRow(el, a) {
+    const btn = buttonOf(el);
+    if (!btn) return;
+    const cb = btn.parentElement.getBoundingClientRect(), r = el.getBoundingClientRect();
+    const top = r.top + el.clientTop, left = r.left + el.clientLeft;
+    const inset = [top - cb.top, cb.right - (left + el.clientWidth), cb.bottom - (top + el.clientHeight), left - cb.left];
+    btn.style.setProperty('--hit', inset.map(v => v + 'px').join(' '));
+    hits.set(btn, a);
+    const done = () => {
+      if (hits.get(btn) !== a) return;
+      hits.delete(btn);
+      btn.style.removeProperty('--hit');
+      if (!btn.style.length) btn.removeAttribute('style');
+    };
+    a.addEventListener('finish', done);
+    a.addEventListener('cancel', done);
+  }
+
+  // Switch layout and slide the number and client name from their old to their new place.
+  function swapLay(k, el, cls, job) {
+    const head = [el.querySelector('.no'), el.querySelector('.cl')].filter(Boolean);
+    const r0 = el.getBoundingClientRect();
+    const p0 = head.map(c => { const b = c.getBoundingClientRect(); return [b.left - r0.left, b.top - r0.top]; });
+    setLay(k, cls);
+    const r1 = el.getBoundingClientRect();
+    head.forEach((c, n) => {
+      const b = c.getBoundingClientRect();
+      const dx = p0[n][0] - (b.left - r1.left), dy = p0[n][1] - (b.top - r1.top);
+      if (Math.abs(dx) <= 0.5 && Math.abs(dy) <= 0.5) return;
+      const a = c.animate([{ transform: 'translate(' + dx + 'px,' + dy + 'px)' }, { transform: 'none' }], { duration: 380, easing: SWAP });
+      job.anims.push(a);
+      if (c.classList.contains('cl')) coverRow(el, a);
+    });
+  }
+
+  function openSeq(k) {
+    finishRow(k);
+    const el = rowEl(k);
+    if (!el) return;
+    const job = { timers: [], anims: [], end: 'exp open' };
+    jobs[k] = job;
+    const h0 = el.getBoundingClientRect().height;
+    const h1 = measure(el, 'exp open');
+    setLay(k, 'exp');
+    const pt0 = getComputedStyle(el).paddingTop;
+    const grow = el.animate([
+      { height: h0 + 'px', boxSizing: 'border-box', paddingTop: pt0 },
+      { height: h1 + 'px', boxSizing: 'border-box', paddingTop: '24px' },
+    ], { duration: 520, easing: SWAP, fill: 'forwards' });
+    job.anims.push(grow);
+    const vals = Array.from(el.querySelectorAll('.c3, .c4, .c5'));
+    let outs = [];
+    job.timers.push(setTimeout(() => { outs = blurAnim(vals, 'out', 260, 40, job); }, 300));
+    job.timers.push(setTimeout(() => {
+      swapLay(k, el, 'exp open', job);
+      const th = el.querySelector('.th');
+      if (th) blurAnim([th], 'in', 640, 0, job);
+      blurAnim(Array.from(el.querySelectorAll('.st > p, .st > .meta')), 'in', 560, 70, job);
+      outs.forEach(a => a.cancel());
+      grow.cancel();
+      job.timers.push(setTimeout(() => { if (jobs[k] === job) delete jobs[k]; }, 900));
+    }, 660));
+  }
+
+  function closeSeq(k) {
+    finishRow(k);
+    const el = rowEl(k);
+    if (!el) return;
+    const job = { timers: [], anims: [], end: null };
+    jobs[k] = job;
+    const vals = Array.from(el.querySelectorAll('.c3, .c4, .c5'));
+    const th = el.querySelector('.th');
+    const h0 = el.getBoundingClientRect().height;
+    const pt0 = getComputedStyle(el).paddingTop;
+    const h1 = measure(el, 'exp');
+    const pt1 = withLay(el, 'exp', () => getComputedStyle(el).paddingTop);
+    const clip = 'inset(0px -12px 0px -12px)';
+    const shrink = el.animate([
+      { height: h0 + 'px', boxSizing: 'border-box', paddingTop: pt0, clipPath: clip },
+      { height: h1 + 'px', boxSizing: 'border-box', paddingTop: pt1, clipPath: clip },
+    ], { duration: 620, easing: SWAP, fill: 'forwards' });
+    job.anims.push(shrink);
+    const outs = blurAnim((th ? [th] : []).concat(Array.from(el.querySelectorAll('.st > p, .st > .meta')).reverse()), 'out', 240, 30, job);
+    job.timers.push(setTimeout(() => {
+      swapLay(k, el, 'exp', job);
+      blurAnim(vals, 'in', 420, 40, job);
+      outs.forEach(a => a.cancel());
+    }, 340));
+    job.timers.push(setTimeout(() => {
+      shrink.cancel();
+      if (jobs[k] === job) { delete jobs[k]; setLay(k, null); }
+    }, 820));
+  }
+
+  // Make `next` (a key or null) the open row. The logical state (open, aria-expanded, image
+  // sizes, URL) changes at once; the layout follows, animated when `motion`. The page scrolls
+  // when `always`, or when the open row would end up above 72px or below the fold minus 24px.
+  function setOpen(next, always, motion) {
+    const prev = open;
+    const nx = rowEl(next), pe = prev !== next ? rowEl(prev) : null;
+    let target = null;
+    if (nx) {
+      let top = nx.getBoundingClientRect().top;
+      if (pe && (pe.compareDocumentPosition(nx) & Node.DOCUMENT_POSITION_FOLLOWING)) top -= pe.getBoundingClientRect().height - measure(pe, null);
+      const hOpen = measure(nx, 'exp open');
+      if (always || top < 72 || top + hOpen > window.innerHeight - 24) target = window.scrollY + top - 96;
+    }
+    const animate = motion && !!(nx || pe);
+    if (prev !== next) {
+      open = next;
+      if (pe) buttonOf(pe).setAttribute('aria-expanded', 'false');
+      if (nx) { buttonOf(nx).setAttribute('aria-expanded', 'true'); setSizes(nx, SIZES_OPEN); }
+      history.replaceState(null, '', next ? '#i-' + next : location.pathname + location.search);
+      if (animate) {
+        if (pe) closeSeq(prev);
+        if (nx) openSeq(next);
+      } else {
+        if (pe) { finishRow(prev); setLay(prev, null); }
+        if (nx) { finishRow(next); setLay(next, 'exp open'); }
+      }
+    }
+    if (target !== null) window.scrollTo({ top: Math.max(0, target), behavior: animate ? 'smooth' : 'instant' });
+  }
+
+  // The single entry point for changing the open row. A row click toggles; fromHero always
+  // opens, scrolls the row to 96px below the top and moves focus to its button.
+  function openRow(k, fromHero) {
+    if (k && !rowEl(k)) return;
+    setOpen(fromHero ? k : (open === k ? null : k), !!fromHero, !reduced);
+    if (fromHero && k) buttonOf(rowEl(k)).focus({ preventScroll: true });
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    document.querySelectorAll('li.row[id^="i-"]').forEach(row => {
+      const btn = buttonOf(row);
+      if (btn) btn.addEventListener('click', () => openRow(row.id.slice(2), false));
+    });
+    const m = /^#i-(.+)$/.exec(location.hash);
+    if (m && rowEl(m[1])) setOpen(m[1], true, false);
+  });
+})();

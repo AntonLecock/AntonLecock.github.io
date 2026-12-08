@@ -322,7 +322,11 @@ header nav {
   text-align: left;
 }
 .js .cl button { cursor: pointer }
-.js .cl button::after { content: ""; position: absolute; inset: 0 }
+/* --hit is set by site.js while a transform on .cl makes it the containing block */
+.js .cl button::after { content: ""; position: absolute; inset: var(--hit, 0) }
+/* focus ring around the whole row, as in the export */
+.js .cl button:focus-visible { outline: none }
+.js .row:has(> .cl button:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px }
 .rows .c3 { font-size: 15px; color: var(--muted) }
 .rows .c4 { font-size: 15px }
 .rows .c5 { font-size: 14px; line-height: 1.45; color: var(--soft) }
@@ -527,5 +531,5 @@ html:not(.js) .row .th {
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto }
-  *, *::after { animation: none !important; transition: none !important }
+  *, *::before, *::after { animation: none !important; transition: none !important }
 }
