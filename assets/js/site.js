@@ -181,7 +181,7 @@
       const hOpen = measure(nx, 'exp open');
       if (always || top < 72 || top + hOpen > window.innerHeight - 24) target = window.scrollY + top - 96;
     }
-    const animate = motion && !!(nx || pe);
+    const animate = motion && !!(nx || pe) && typeof (nx || pe).animate === 'function';
     if (prev !== next) {
       open = next;
       if (pe) buttonOf(pe).setAttribute('aria-expanded', 'false');
