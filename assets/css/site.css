@@ -484,6 +484,18 @@ html:not(.js) .row .th {
 }
 .about-text p { margin: 0 }
 
+/* 404 -------------------------------------------------------------------- */
+
+.notfound { padding-top: 88px; padding-bottom: 120px }
+.notfound h1 {
+  margin: 0 0 28px;
+  font-weight: 300;
+  font-size: clamp(32px, 4vw, 56px);
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+}
+.notfound p { margin: 0 }
+
 /* Footer ----------------------------------------------------------------- */
 
 .foot {
