@@ -184,6 +184,8 @@
     const animate = motion && !!(nx || pe) && typeof (nx || pe).animate === 'function';
     if (prev !== next) {
       open = next;
+      if (nx) revealNow(nx);
+      if (pe) revealNow(pe);
       if (pe) buttonOf(pe).setAttribute('aria-expanded', 'false');
       if (nx) { buttonOf(nx).setAttribute('aria-expanded', 'true'); setSizes(nx, SIZES_OPEN); }
       history.replaceState(null, '', next ? '#i-' + next : location.pathname + location.search);
@@ -206,7 +208,225 @@
     if (fromHero && k) buttonOf(rowEl(k)).focus({ preventScroll: true });
   }
 
+  /* Hero: phrase cycle and viewer ---------------------------------------- */
+
+  const CYCLE = 2800;
+  const NARROW = matchMedia('(max-width: 1023px)');   // where the CSS hides .stick
+  const seq = [];           // keys of the hero phrases, in cycle order
+  const links = {};         // key -> phrase link
+  let cur = null;           // key of the current phrase
+  let timer = null;
+  let heroIn = true, paused = false, hoverK = null, focusK = null, overViewer = false;
+  let viewer = null, stick = null;
+  let ahead = null;         // the next layer, built and loading but not yet in the viewer
+  let showing = 0;          // token of the latest show(); a slower decode never wins
+
+  const viewerOn = () => !!stick && getComputedStyle(stick).display !== 'none';
+  const nextOf = k => seq[(seq.indexOf(k) + 1) % seq.length];
+  const running = () => !reduced && !paused && heroIn && document.visibilityState === 'visible'
+    && !hoverK && !focusK && !overViewer;
+
+  // Start or stop the interval to match the conditions; restart starts a fresh 2.8 s period.
+  function sync(restart) {
+    if (!running()) { clearInterval(timer); timer = null; return; }
+    if (timer && !restart) return;
+    clearInterval(timer);
+    timer = setInterval(() => setCurrent(nextOf(cur)), CYCLE);
+  }
+
+  function setCurrent(k) {
+    if (!links[k]) return;
+    if (k !== cur) {
+      if (cur) links[cur].classList.remove('on');
+      links[k].classList.add('on');
+      cur = k;
+    }
+    show(k);
+    if (!reduced) preload(nextOf(k));
+  }
+
+  // Hover or focus leaves: a phrase still held stays current, else the cycle restarts from here.
+  function release() {
+    if (hoverK || focusK) setCurrent(hoverK || focusK);
+    sync(true);
+  }
+
+  // Viewer layer for key k: the tele card from its template, otherwise the screenshot.
+  function build(k) {
+    const t = viewer.querySelector('template[data-k="' + k + '"]');
+    let fig;
+    if (t) {
+      fig = t.content.firstElementChild.cloneNode(true);
+    } else {
+      const row = rowEl(k);
+      if (!row) return null;
+      const src = 'assets/img/work/' + (row.dataset.viewerImg || k);
+      fig = document.createElement('figure');
+      fig.className = 'vw';
+      const img = document.createElement('img');
+      img.alt = '';
+      img.width = 1400;
+      img.height = 900;
+      img.sizes = '432px';
+      img.srcset = src + '-960.webp 960w, ' + src + '-1400.webp 1400w';
+      img.src = src + '-960.webp';
+      const cap = document.createElement('figcaption');
+      cap.textContent = row.dataset.caption || '';
+      fig.append(img, cap);
+    }
+    fig.dataset.k = k;
+    return fig;
+  }
+  const live = k => viewer.querySelector(':scope > figure[data-k="' + k + '"]');
+  function layer(k) {
+    const f = live(k);
+    if (f) return f;
+    if (ahead && ahead.dataset.k === k) { const a = ahead; ahead = null; return a; }
+    return build(k);
+  }
+  function preload(k) {
+    if (!k || !viewerOn() || live(k) || (ahead && ahead.dataset.k === k)) return;
+    ahead = build(k);
+    const img = ahead && ahead.querySelector('img');
+    if (img) img.decode().catch(() => {});
+  }
+  // Show k's layer once its image is decoded (or failed), so the cross-fade never shows a blank.
+  function show(k) {
+    if (!viewerOn()) return;
+    const fig = layer(k);
+    if (!fig) return;
+    const token = ++showing;
+    const img = fig.querySelector('img');
+    (img ? img.decode().catch(() => {}) : Promise.resolve()).then(() => { if (token === showing) swap(fig); });
+  }
+  // Cross-fade to fig, keeping only it and the layer it replaces.
+  function swap(fig) {
+    const prev = viewer.querySelector(':scope > .vw.on');
+    if (fig === prev) return;
+    if (!fig.isConnected) {
+      viewer.insertBefore(fig, viewer.querySelector(':scope > template'));
+      void getComputedStyle(fig).opacity;     // resolve its hidden style first, so .on transitions
+    }
+    fig.classList.add('on');
+    viewer.querySelectorAll(':scope > figure').forEach(f => {
+      if (f === prev) f.classList.remove('on');
+      else if (f !== fig) f.remove();
+    });
+  }
+
+  // Wrap each word of a phrase in span.w for the reveal; the text, spaces included, is unchanged.
+  function wrapWords(a) {
+    const parts = a.textContent.split(/(\s+)/);
+    a.textContent = '';
+    parts.forEach(s => {
+      if (!s) return;
+      if (/^\s+$/.test(s)) { a.append(s); return; }
+      const w = document.createElement('span');
+      w.className = 'w';
+      w.textContent = s;
+      a.append(w);
+    });
+  }
+
+  function initHero() {
+    viewer = document.querySelector('.viewer');
+    stick = document.querySelector('.stick');
+    document.querySelectorAll('.journeys a.ph').forEach(a => {
+      wrapWords(a);
+      const m = /^#i-(.+)$/.exec(a.getAttribute('href') || '');
+      if (!m || !rowEl(m[1])) return;                // "and more." keeps its native anchor
+      const k = m[1];
+      seq.push(k);
+      links[k] = a;
+      a.addEventListener('mouseenter', () => { hoverK = k; setCurrent(k); sync(); });
+      a.addEventListener('mouseleave', () => { hoverK = null; release(); });
+      a.addEventListener('focus', () => { focusK = k; setCurrent(k); sync(); });
+      a.addEventListener('blur', () => { focusK = null; release(); });
+      a.addEventListener('click', e => { e.preventDefault(); openRow(k, true); });
+    });
+    if (!seq.length) return;
+    if (viewer) {
+      viewer.addEventListener('mouseenter', () => { overViewer = true; sync(); });
+      viewer.addEventListener('mouseleave', () => { overViewer = false; release(); });
+      viewer.addEventListener('click', () => { if (cur) openRow(cur, true); });
+    } else {
+      stick = null;
+    }
+    const toggle = document.querySelector('.cycle-toggle');
+    if (toggle && !reduced) {
+      toggle.setAttribute('aria-pressed', 'false');
+      toggle.hidden = false;
+      toggle.addEventListener('click', () => {
+        paused = !paused;
+        toggle.textContent = paused ? 'Play animation' : 'Pause animation';
+        toggle.setAttribute('aria-pressed', String(paused));
+        sync();
+      });
+    }
+    const top = document.getElementById('top');
+    if (top && typeof IntersectionObserver === 'function') {
+      new IntersectionObserver(es => { heroIn = es[es.length - 1].isIntersecting; sync(); }).observe(top);
+    }
+    document.addEventListener('visibilitychange', () => sync());
+    NARROW.addEventListener('change', () => { if (cur) setCurrent(cur); });
+    setCurrent(seq[0]);
+    sync();
+  }
+
+  /* Reveal ---------------------------------------------------------------- */
+
+  // As in the export, except that h3.cl is revealed through a span inside its button: a filter
+  // on the h3 would make it the containing block of the button's row-wide ::after. The reveal
+  // runs as a CSS transition out of .pre (opacity 0, blur 14px) with the export's timing.
+  const REVEAL = '.journeys .w, .journeys .cm, .rv, .row > :not(.th):not(.st):not(.cl), .row > .cl button > span';
+  let revealIO = null;
+
+  // Chrome writes CSSOM changes back to the style attribute lazily, so a style emptied through
+  // CSSOM can reappear as style="" after removeAttribute; reading it first syncs it.
+  function dropEmptyStyle(el) {
+    if (el.style.length) return;
+    el.getAttribute('style');
+    el.removeAttribute('style');
+  }
+
+  function reveal(el, delay) {
+    el.style.transition = ['opacity', 'filter'].map(p => p + ' 900ms ' + EASE + ' ' + delay + 'ms').join(', ');
+    el.classList.remove('pre');
+    const done = e => {
+      if (e.target !== el || e.propertyName !== 'opacity') return;
+      el.removeEventListener('transitionend', done);
+      el.removeEventListener('transitioncancel', done);
+      el.style.removeProperty('transition');
+      dropEmptyStyle(el);
+    };
+    el.addEventListener('transitionend', done);
+    el.addEventListener('transitioncancel', done);
+  }
+
+  // A row that opens or closes shows its cells at once; the open/close sequence animates them.
+  function revealNow(root) {
+    if (!revealIO) return;
+    root.querySelectorAll('.pre').forEach(el => { revealIO.unobserve(el); el.classList.remove('pre'); });
+  }
+
+  function initReveal() {
+    if (reduced || typeof IntersectionObserver !== 'function') return;
+    document.querySelectorAll('.row > .cl button').forEach(b => {
+      const s = document.createElement('span');
+      s.append(...b.childNodes);
+      b.append(s);
+    });
+    revealIO = new IntersectionObserver(entries => {
+      const vis = entries.filter(e => e.isIntersecting).map(e => e.target);
+      vis.sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+      vis.forEach((el, n) => { revealIO.unobserve(el); reveal(el, 150 + n * 20); });
+    }, { rootMargin: '0px 0px -6% 0px' });
+    document.querySelectorAll(REVEAL).forEach(el => { el.classList.add('pre'); revealIO.observe(el); });
+  }
+
   document.addEventListener('DOMContentLoaded', () => {
+    initHero();
+    initReveal();
     document.querySelectorAll('li.row[id^="i-"]').forEach(row => {
       const btn = buttonOf(row);
       if (btn) btn.addEventListener('click', () => openRow(row.id.slice(2), false));

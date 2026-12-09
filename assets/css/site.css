@@ -150,6 +150,8 @@ header nav {
 .w { display: inline-block }
 .ph.on, .ph:hover, .ph:focus-visible { color: var(--ink) }
 .cm { color: var(--phrase); display: inline-block }
+/* waiting for the reveal (site.js) */
+.pre { opacity: 0; filter: blur(14px) }
 
 .actions {
   margin-top: 48px;
@@ -322,8 +324,10 @@ header nav {
   text-align: left;
 }
 .js .cl button { cursor: pointer }
-/* --hit is set by site.js while a transform on .cl makes it the containing block */
-.js .cl button::after { content: ""; position: absolute; inset: var(--hit, 0) }
+/* --hit is set by site.js while a transform on .cl makes it the containing block.
+   z-index keeps the hit area above cells that the reveal or the row sequence fades,
+   since opacity below 1 lifts them into their own stacking context. */
+.js .cl button::after { content: ""; position: absolute; inset: var(--hit, 0); z-index: 1 }
 /* focus ring around the whole row, as in the export */
 .js .cl button:focus-visible { outline: none }
 .js .row:has(> .cl button:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px }
