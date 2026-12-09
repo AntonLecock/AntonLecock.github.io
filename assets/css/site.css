@@ -1,7 +1,9 @@
 /* Anton Lecock – portfolio v2
    Values follow the design export (Product-d7jn.dc.html). Deliberate changes:
    phrase and comma colour --phrase, muted labels --muted, full-width footer,
-   no-JS layout, focus and skip-link styles. */
+   no-JS layout, focus and skip-link styles, and the accessibility fixes of the audit
+   (docs/a11y-report.md): larger hit areas, ink link hover in rows, a viewer that grows
+   with its text, Escape for the hover thumbnail, print. */
 
 /* Fonts ------------------------------------------------------------------ */
 
@@ -120,6 +122,8 @@ header nav {
   gap: 12px 36px;
   font-size: 15px;
 }
+/* hit areas of at least 24px high; the negative margin keeps the layout as it was */
+header nav a, .links a { padding-block: 3px; margin-block: -3px }
 
 /* Hero ------------------------------------------------------------------- */
 
@@ -174,6 +178,8 @@ header nav {
 .underline {
   font-size: 15px;
   border-bottom: 1px solid currentColor;
+  padding-top: 3px;
+  margin-top: -3px;
   padding-bottom: 2px;
 }
 .cycle-toggle {
@@ -201,17 +207,22 @@ header nav {
   top: 32px;
   align-self: flex-start;
 }
+/* The layers share one grid cell and clip-path (not overflow) rounds and clips them, so
+   aspect-ratio keeps its automatic minimum: the viewer grows when its text needs more room
+   (user text-spacing styles) instead of cutting the text off. */
 .viewer {
   position: relative;
+  display: grid;
   aspect-ratio: 5 / 4;
   border-radius: 16px;
   background: var(--viewer);
-  overflow: hidden;
+  clip-path: inset(0 round 16px);
 }
 .js .viewer { cursor: pointer }
 .vw {
-  position: absolute;
-  inset: 0;
+  position: relative;
+  grid-area: 1 / 1;
+  min-width: 0;
   margin: 0;
   display: flex;
   flex-direction: column;
@@ -356,12 +367,16 @@ header nav {
 .th img { display: block; width: 100%; height: auto; aspect-ratio: 14 / 9; border-radius: inherit }
 .js .row:hover .th { opacity: 1; transform: none }
 .row.exp:not(.open):hover .th { opacity: 0 }
+/* Escape hides it until the pointer leaves the row (site.js) */
+.js .row.th-off:not(.open) .th { opacity: 0; transform: scale(.92) }
 
 /* details */
 .js .row:not(.open) .st { display: none }
 .st { font-size: 15px; line-height: 1.55; color: var(--soft) }
 .st p { margin: 0 0 14px }
 .st p a { border-bottom: 1px solid currentColor }
+/* accent on the row background is 4.20:1, so links in a row hover to ink with a thicker underline */
+.row a:hover { color: var(--ink); border-bottom-width: 2px }
 .meta { margin: 22px 0 0; font-size: 14px }
 .meta div {
   display: flex;
@@ -531,6 +546,11 @@ html:not(.js) .row .th {
   .row.open .st { grid-column: 2 / 5; width: calc(75% + 12px) }
   .row.open { grid-template-rows: auto 1fr }
   .row.open .st { align-self: start }
+}
+
+/* content the reveal has not reached yet still prints */
+@media print {
+  .pre { opacity: 1; filter: none }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -353,13 +353,12 @@
       stick = null;
     }
     const toggle = document.querySelector('.cycle-toggle');
+    // The label names the action; no aria-pressed, which would announce "Play animation, pressed".
     if (toggle && !reduced) {
-      toggle.setAttribute('aria-pressed', 'false');
       toggle.hidden = false;
       toggle.addEventListener('click', () => {
         paused = !paused;
         toggle.textContent = paused ? 'Play animation' : 'Pause animation';
-        toggle.setAttribute('aria-pressed', String(paused));
         sync();
       });
     }
@@ -424,9 +423,24 @@
     document.querySelectorAll(REVEAL).forEach(el => { el.classList.add('pre'); revealIO.observe(el); });
   }
 
+  /* Hover thumbnail ------------------------------------------------------- */
+
+  // WCAG 1.4.13: the thumbnail that appears on row hover covers text, so Escape hides it
+  // until the pointer leaves that row. An open row's image is content and stays.
+  function initThumbs() {
+    document.addEventListener('keydown', e => {
+      if (e.key !== 'Escape') return;
+      const row = document.querySelector('li.row:hover:not(.open)');
+      if (!row || row.classList.contains('th-off')) return;
+      row.classList.add('th-off');
+      row.addEventListener('mouseleave', () => row.classList.remove('th-off'), { once: true });
+    });
+  }
+
   document.addEventListener('DOMContentLoaded', () => {
     initHero();
     initReveal();
+    initThumbs();
     document.querySelectorAll('li.row[id^="i-"]').forEach(row => {
       const btn = buttonOf(row);
       if (btn) btn.addEventListener('click', () => openRow(row.id.slice(2), false));
