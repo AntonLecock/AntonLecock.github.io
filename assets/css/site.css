@@ -43,7 +43,7 @@
   --row-hover: #ECE9E2;
   --viewer: #E9E6DF;
   --phrase: #8C8880;
-  --sans: 'Lemur', 'Figtree', system-ui, sans-serif;
+  --sans: 'Figtree', system-ui, sans-serif;
   --mono: 'IBM Plex Mono', ui-monospace, monospace;
 }
 
@@ -182,18 +182,6 @@ header nav a, .links a { padding-block: 3px; margin-block: -3px }
   margin-top: -3px;
   padding-bottom: 2px;
 }
-.cycle-toggle {
-  min-height: 24px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: 12px;
-  cursor: pointer;
-}
-.cycle-toggle:hover { text-decoration: underline }
 
 /* Viewer */
 .stick {

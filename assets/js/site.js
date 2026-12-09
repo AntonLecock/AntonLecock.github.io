@@ -216,7 +216,7 @@
   const links = {};         // key -> phrase link
   let cur = null;           // key of the current phrase
   let timer = null;
-  let heroIn = true, paused = false, hoverK = null, focusK = null, overViewer = false;
+  let heroIn = true, hoverK = null, focusK = null, overViewer = false;
   let viewer = null, stick = null;
   let ahead = null;         // the next layer, built and loading but not yet in the viewer
   let showing = 0;          // token of the latest show(); a slower decode never wins
@@ -224,7 +224,7 @@
 
   const viewerOn = () => !!stick && getComputedStyle(stick).display !== 'none';
   const nextOf = k => seq[(seq.indexOf(k) + 1) % seq.length];
-  const running = () => !reduced && !paused && heroIn && document.visibilityState === 'visible'
+  const running = () => !reduced && heroIn && document.visibilityState === 'visible'
     && !hoverK && !focusK && !overViewer;
 
   // Start or stop the interval to match the conditions; restart starts a fresh 2.8 s period.
@@ -359,16 +359,6 @@
       viewer.addEventListener('click', () => { if (cur) openRow(cur, true); });
     } else {
       stick = null;
-    }
-    const toggle = document.querySelector('.cycle-toggle');
-    // The label names the action; no aria-pressed, which would announce "Play animation, pressed".
-    if (toggle && !reduced) {
-      toggle.hidden = false;
-      toggle.addEventListener('click', () => {
-        paused = !paused;
-        toggle.textContent = paused ? 'Play animation' : 'Pause animation';
-        sync();
-      });
     }
     const top = document.getElementById('top');
     if (top && typeof IntersectionObserver === 'function') {
