@@ -318,7 +318,11 @@ header nav a, .links a { padding-block: 3px; margin-block: -3px }
   background: transparent;
   transition: background .25s;
 }
-.js .row[id]:hover::before, .row.exp::before { background: var(--row-hover) }
+.row.exp::before { background: var(--row-hover) }
+/* hover only where there is a real hover: a tapped row would keep :hover on touch screens */
+@media (hover: hover) {
+  .js .row[id]:hover::before { background: var(--row-hover) }
+}
 
 /* cells */
 .row.head { font-family: var(--mono); font-size: 12px; color: var(--muted) }
@@ -339,9 +343,11 @@ header nav a, .links a { padding-block: 3px; margin-block: -3px }
    z-index keeps the hit area above cells that the reveal or the row sequence fades,
    since opacity below 1 lifts them into their own stacking context. */
 .js .cl button::after { content: ""; position: absolute; inset: var(--hit, 0); z-index: 1 }
-/* focus ring around the whole row, as in the export */
-.js .cl button:focus-visible { outline: none }
-.js .row:has(> .cl button:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px }
+/* focus ring around the whole row, as in the export; without :has() the button keeps its own */
+@supports selector(:has(*)) {
+  .js .cl button:focus-visible { outline: none }
+  .js .row:has(> .cl button:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px }
+}
 .rows .c3 { font-size: 15px; color: var(--muted) }
 .rows .c4 { font-size: 15px }
 .rows .c5 { font-size: 14px; line-height: 1.45; color: var(--soft) }
@@ -365,8 +371,10 @@ header nav a, .links a { padding-block: 3px; margin-block: -3px }
   pointer-events: none;
 }
 .th img { display: block; width: 100%; height: auto; aspect-ratio: 14 / 9; border-radius: inherit }
-.js .row:hover .th { opacity: 1; transform: none }
-.row.exp:not(.open):hover .th { opacity: 0 }
+@media (hover: hover) {
+  .js .row:hover .th { opacity: 1; transform: none }
+  .row.exp:not(.open):hover .th { opacity: 0 }
+}
 /* Escape hides it until the pointer leaves the row (site.js) */
 .js .row.th-off:not(.open) .th { opacity: 0; transform: scale(.92) }
 
@@ -560,9 +568,12 @@ html:not(.js) .row .th {
   .row.open .st { align-self: start }
 }
 
-/* content the reveal has not reached yet still prints */
+/* content the reveal has not reached yet still prints, and so do closed rows' details,
+   laid out as without JS */
 @media print {
   .pre { opacity: 1; filter: none }
+  .js .row[id]:not(.open) { padding-bottom: 32px }
+  .js .row:not(.open) .st { display: block; grid-column: 2 / -1; max-width: 720px }
 }
 
 @media (prefers-reduced-motion: reduce) {

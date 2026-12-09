@@ -220,6 +220,7 @@
   let viewer = null, stick = null;
   let ahead = null;         // the next layer, built and loading but not yet in the viewer
   let showing = 0;          // token of the latest show(); a slower decode never wins
+  let shown = 0;            // token of the latest show() that reached the viewer
 
   const viewerOn = () => !!stick && getComputedStyle(stick).display !== 'none';
   const nextOf = k => seq[(seq.indexOf(k) + 1) % seq.length];
@@ -231,7 +232,9 @@
     if (!running()) { clearInterval(timer); timer = null; return; }
     if (timer && !restart) return;
     clearInterval(timer);
-    timer = setInterval(() => setCurrent(nextOf(cur)), CYCLE);
+    // A tick waits while the viewer's image is still loading (slow connection), so the phrase
+    // never runs ahead of the viewer and no download is abandoned; hover and focus still move.
+    timer = setInterval(() => { if (!viewerOn() || shown === showing) setCurrent(nextOf(cur)); }, CYCLE);
   }
 
   function setCurrent(k) {
@@ -297,7 +300,7 @@
     if (!fig) return;
     const token = ++showing;
     const img = fig.querySelector('img');
-    (img ? img.decode().catch(() => {}) : Promise.resolve()).then(() => { if (token === showing) swap(fig); });
+    (img ? img.decode().catch(() => {}) : Promise.resolve()).then(() => { if (token === showing) { shown = token; swap(fig); } });
   }
   // Cross-fade to fig, keeping only it and the layer it replaces.
   function swap(fig) {
@@ -338,16 +341,21 @@
       const k = m[1];
       seq.push(k);
       links[k] = a;
-      a.addEventListener('mouseenter', () => { hoverK = k; setCurrent(k); sync(); });
-      a.addEventListener('mouseleave', () => { hoverK = null; release(); });
+      // Only a real mouse holds: a tap fires an emulated mouseenter that no mouseleave follows.
+      a.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') { hoverK = k; setCurrent(k); sync(); } });
+      a.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') { hoverK = null; release(); } });
       a.addEventListener('focus', () => { focusK = k; setCurrent(k); sync(); });
       a.addEventListener('blur', () => { focusK = null; release(); });
-      a.addEventListener('click', e => { e.preventDefault(); openRow(k, true); });
+      a.addEventListener('click', e => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button) return;   // new tab, window, download
+        e.preventDefault();
+        openRow(k, true);
+      });
     });
     if (!seq.length) return;
     if (viewer) {
-      viewer.addEventListener('mouseenter', () => { overViewer = true; sync(); });
-      viewer.addEventListener('mouseleave', () => { overViewer = false; release(); });
+      viewer.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') { overViewer = true; sync(); } });
+      viewer.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') { overViewer = false; release(); } });
       viewer.addEventListener('click', () => { if (cur) openRow(cur, true); });
     } else {
       stick = null;
@@ -437,15 +445,34 @@
     });
   }
 
+  // A project hash (#i-<key>) opens its row; any other hash is left alone.
+  const hashKey = () => { const m = /^#i-(.+)$/.exec(location.hash); return m && rowEl(m[1]) ? m[1] : null; };
+
   document.addEventListener('DOMContentLoaded', () => {
-    initHero();
-    initReveal();
-    initThumbs();
-    document.querySelectorAll('li.row[id^="i-"]').forEach(row => {
-      const btn = buttonOf(row);
-      if (btn) btn.addEventListener('click', () => openRow(row.id.slice(2), false));
+    // The rows come first and the extras cannot take them down. If the rows themselves fail,
+    // html.js goes, so every project's details show as without JS.
+    try {
+      document.querySelectorAll('li.row[id^="i-"]').forEach(row => {
+        const btn = buttonOf(row);
+        if (btn) btn.addEventListener('click', () => openRow(row.id.slice(2), false));
+      });
+    } catch (err) {
+      document.documentElement.classList.remove('js');
+      return;
+    }
+    try { initHero(); } catch (err) {}
+    try { initReveal(); } catch (err) {
+      revealIO = null;
+      document.querySelectorAll('.pre').forEach(el => el.classList.remove('pre'));
+    }
+    try { initThumbs(); } catch (err) {}
+    // after the reveal is set up, so the deep-linked row shows at once (revealNow)
+    const k = hashKey();
+    if (k) setOpen(k, true, false);
+    // a project link followed in an open tab; setOpen's replaceState fires no hashchange
+    window.addEventListener('hashchange', () => {
+      const h = hashKey();
+      if (h && h !== open) setOpen(h, true, !reduced);
     });
-    const m = /^#i-(.+)$/.exec(location.hash);
-    if (m && rowEl(m[1])) setOpen(m[1], true, false);
   });
 })();
